@@ -1,10 +1,15 @@
-# Swipit — prototype
-Fintech + travel + shopping super-app front-end (demo data, no real payments).
-## Run
-Open `index.html`, or `python3 -m http.server` and visit http://localhost:8000
-## Structure
-- `index.html` shell · `css/styles.css` tokens, glass/gloss, 3D cards, hero ring, scenes · `js/data.js` mock data/API layer (cards, offers, airports AP, hotels HT) · `js/app.js` components, pages, router, payments, best-card engine, hero ring, login
+# Swipit
+
+**Live site: [swipit.in](https://swipit.in)**
+
+Swipit links your cards and picks the best card, coupon and cashback for every flight, hotel and purchase.
+Fintech + travel + shopping in one app (demo data, no real payments).
+
+## What's inside
+- `public/` — the website (`index.html` plus scripts in `public/js/`, videos in `public/media/`)
+- `api/`, `netlify/functions/` — the backend (accounts, cards, flights, AI chat)
+- `supabase/` — database setup
+- `mobile/` — Android and iPhone app
+
 ## Notes
-Default user: Shivam Kumar (`USER` in data.js). Never store raw card numbers/CVVs; use a PCI-DSS tokenisation provider and a licensed payment aggregator.
-# astravore
-# astravore
+Never store raw card numbers or CVVs; use a PCI-DSS tokenisation provider and a licensed payment aggregator.
