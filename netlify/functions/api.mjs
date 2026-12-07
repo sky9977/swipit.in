@@ -164,6 +164,50 @@ async function authReset(req) {
   return json(200, { ok: true });
 }
 
+// ---------- Google sign-in (Supabase OAuth with PKCE, finished on the server so the session stays in cookies) ----------
+const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const siteOrigin = (req) => new URL(req.url).origin.replace(/^http:(?!\/\/(127\.0\.0\.1|localhost))/, "https:");
+const redirect = (to, extraHeaders = []) => {
+  const h = new Headers({ Location: to, "Cache-Control": "no-store" });
+  for (const [k, v] of extraHeaders) h.append(k, v);
+  return new Response(null, { status: 302, headers: h });
+};
+
+async function authGoogle(req) {
+  if (!accountsOn()) throw new HttpError(503, "Accounts are not set up yet.");
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const u = new URL(`${env("SUPABASE_URL")}/auth/v1/authorize`);
+  u.searchParams.set("provider", "google");
+  u.searchParams.set("redirect_to", `${siteOrigin(req)}/api/auth/callback`);
+  u.searchParams.set("code_challenge", challenge);
+  u.searchParams.set("code_challenge_method", "s256");
+  return redirect(u.toString(), [["Set-Cookie", cookie("sb_pkce", verifier, 600)]]);
+}
+
+async function authCallback(req) {
+  const url = new URL(req.url);
+  const home = `${siteOrigin(req)}/`;
+  const done = (hash, cookies = []) => redirect(home + hash, [["Set-Cookie", cookie("sb_pkce", null)], ...cookies]);
+  const code = url.searchParams.get("code");
+  const verifier = parseCookies(req).sb_pkce;
+  if (url.searchParams.get("error") || !code || !verifier) {
+    console.error("google callback", url.searchParams.get("error_description") || (code ? "missing verifier" : "missing code"));
+    return done("#home&login=failed");
+  }
+  const r = await fetch(`${env("SUPABASE_URL")}/auth/v1/token?grant_type=pkce`, {
+    method: "POST",
+    headers: { apikey: env("SUPABASE_ANON_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+  });
+  const s = await r.json().catch(() => ({}));
+  if (!r.ok || !s.access_token) {
+    console.error("google token", r.status, s.error_code || s.error || "", s.msg || s.error_description || "");
+    return done("#home&login=failed");
+  }
+  return done("#home&login=google", sessionCookies(s, true));
+}
+
 function authLogout() {
   return json(200, { ok: true }, clearCookies());
 }
@@ -580,6 +624,8 @@ const routes = [
   ["POST", /^\/auth\/password$/, authChangePassword],
   ["POST", /^\/auth\/forgot$/, authForgot],
   ["POST", /^\/auth\/reset$/, authReset],
+  ["GET", /^\/auth\/google$/, authGoogle],
+  ["GET", /^\/auth\/callback$/, authCallback],
   ["GET", /^\/admin\/stats$/, adminStats],
   ["GET", /^\/admin\/offers$/, adminListOffers],
   ["POST", /^\/admin\/offers$/, adminCreateOffer],

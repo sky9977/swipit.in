@@ -87,6 +87,10 @@
     let signup = mode === "signup";
     const m = modal(`<h3 id="swl-t"></h3><p class="mut" id="swl-s"></p>
       <div class="row2" role="tablist" style="margin:12px 0 4px"><button type="button" class="btn" id="swl-tl" role="tab">Log in</button><button type="button" class="btn g" id="swl-ts" role="tab">Create account</button></div>
+      <div id="swl-gw"><a href="/api/auth/google" id="swl-g" class="btn" style="width:100%;margin:10px 0 2px;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid rgba(0,0,0,.12);text-decoration:none">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        <span id="swl-gt">Continue with Google</span></a>
+        <div style="display:flex;align-items:center;gap:10px;margin:12px 0 2px;font-size:12px;opacity:.6"><span style="flex:1;height:1px;background:currentColor;opacity:.3"></span>or use email<span style="flex:1;height:1px;background:currentColor;opacity:.3"></span></div></div>
       <form id="swl-f" novalidate>
         <div id="swl-nmw"><label for="swl-nm2">Your name</label><input id="swl-nm2" autocomplete="name" maxlength="80"></div>
         <label for="swl-em">Email</label><input id="swl-em" name="email" type="email" autocomplete="email username" required maxlength="254">
@@ -108,12 +112,16 @@
       $m("#swl-nmw").hidden = !signup; $m("#swl-hint").hidden = !signup; $m("#swl-fpw").hidden = signup;
       pw.autocomplete = signup ? "new-password" : "current-password";
       $m("#swl-go").textContent = signup ? "Create account" : "Log in";
+      $m("#swl-gt").textContent = signup ? "Sign up with Google" : "Continue with Google";
       $m("#swl-e").textContent = "";
     };
     $m("#swl-tl").onclick = () => { signup = false; paint(); };
     $m("#swl-ts").onclick = () => { signup = true; paint(); };
     $m("#swl-fp").onclick = () => { const em = $m("#swl-em").value.trim(); m.remove(); openForgot(em); };
     $m("#swl-eye").onclick = () => { const show = pw.type === "password"; pw.type = show ? "text" : "password"; $m("#swl-eye").textContent = show ? "Hide" : "Show"; };
+    // Google blocks its sign-in page inside phone-app web views, so the button shows on the website only.
+    if (document.documentElement.classList.contains("app")) $m("#swl-gw").hidden = true;
+    $m("#swl-g").onclick = () => { $m("#swl-gt").textContent = "Opening Google…"; };
     paint();
     $m("#swl-em").focus();
     $m("#swl-f").onsubmit = (e) => { e.preventDefault(); busy($m("#swl-go"), async () => {
@@ -324,6 +332,12 @@
     const hp = new URLSearchParams((location.hash || "").replace(/^#/, ""));
     let resetToken = null;
     if (hp.get("type") === "recovery" && hp.get("access_token")) resetToken = hp.get("access_token");
+    const via = hp.get("login");
+    if (via) {
+      history.replaceState(null, "", location.pathname + location.search + "#home");
+      if (typeof route === "function") route();
+      if (via === "failed") setTimeout(() => toastMsg("Google sign-in didn't finish. Please try again."), 600);
+    }
     if (resetToken || hp.get("error_description")) {
       const msg = hp.get("error_description");
       history.replaceState(null, "", location.pathname + "#home");
@@ -334,5 +348,6 @@
     if (resetToken) setTimeout(() => openReset(resetToken), 400);
     if (!L.config.accounts) return;
     await load(false);
+    if (via === "google" && L.me) { toastMsg("You're logged in with Google"); if (!L.me.cards.length) openAccount(true); }
   })();
 })();

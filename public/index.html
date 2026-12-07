@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en" data-theme="dark"><head><script>function GW(){var h=new Date().getHours();return h>=5&&h<12?"morning":h>=12&&h<17?"afternoon":h>=17&&h<21?"evening":"night"}</script><script>/* Swipit phone app: the app adds "SwipitApp" to its browser name; ?app=1 previews the app look in a browser */
+<!DOCTYPE html><html lang="en" data-theme="dark"><head><script>/* phone in portrait (touch screen, narrow): gets phone video copies + lighter effects */window.SWIPIT_PHONE=matchMedia('(hover:none) and (pointer:coarse)').matches&&Math.min(screen.width,screen.height)<=600&&innerHeight>innerWidth;if(window.SWIPIT_PHONE)document.documentElement.classList.add('phone');function GW(){var h=new Date().getHours();return h>=5&&h<12?"morning":h>=12&&h<17?"afternoon":h>=17&&h<21?"evening":"night"}</script><script>/* Swipit phone app: the app adds "SwipitApp" to its browser name; ?app=1 previews the app look in a browser */
 (function(){try{var q=/[?&]app=1/.test(location.search);if(q)sessionStorage.setItem('swipit-app','1');
 if(/SwipitApp/.test(navigator.userAgent)||q||sessionStorage.getItem('swipit-app')){var d=document.documentElement;d.classList.add('app');
 var h=location.hash;if(!h||h==='#'||h==='#landing')history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -824,7 +824,7 @@ placeWmb();addEventListener('resize',placeWmb);if(window.ResizeObserver)new Resi
 
 /* hero video is a separate file so the page itself loads fast (it streams in after) */
 v.poster='/media/posters/hero.jpg';host.style.background='#000 url("/media/posters/hero.jpg") center/cover no-repeat';
-v.src='/media/hero.mp4';
+v.src=window.SWIPIT_PHONE?'/media/m/hero.mp4':'/media/hero.mp4';if(window.SWIPIT_PHONE)wmb.style.display='none';
 
 const reveal=()=>host.classList.add('rdy');
 v.addEventListener('loadeddata',reveal);v.addEventListener('playing',reveal);
@@ -2738,8 +2738,11 @@ body.hpage .hrv.on{opacity:1;transform:none}
  // 4K copies for big screens on a good connection (phones and slow networks keep the lighter full-HD file)
  var CN=navigator.connection||{},HI=!document.documentElement.classList.contains('app')&&Math.max(screen.width,screen.height)*(devicePixelRatio||1)>=2560&&!CN.saveData&&!/2g|3g/.test(CN.effectiveType||''),K4={home:1},N4={ny:1};
  if(HI)Object.keys(K4).forEach(function(pg){if(DAY[pg])DAY[pg][0]=DAY[pg][0].replace(/\.mp4$/,'-4k.mp4')});
+ // Phones (portrait): lighter, phone-shaped copies in /media/m/ - sharper on a tall screen and smooth to play. Laptops are unchanged.
+ var PH=window.SWIPIT_PHONE;
+ if(PH)Object.keys(DAY).forEach(function(pg){DAY[pg][0]=DAY[pg][0].replace('/media/','/media/m/')});
  function isNight(){if(NF)return NF[1]==='1';var h=new Date().getHours();return h>=20||h<4}
- function applyTime(){var n=isNight();Object.keys(NMAP).forEach(function(pg){if(!PAGES[pg])return;var k=NMAP[pg];PAGES[pg].video=n?'/media/night/'+k+(HI&&N4[k]?'-4k':'')+'.mp4':DAY[pg][0];PAGES[pg].poster=n?'/media/posters/night/'+k+'.jpg':DAY[pg][1]});document.documentElement.classList.toggle('night',n);return n}
+ function applyTime(){var n=isNight();Object.keys(NMAP).forEach(function(pg){if(!PAGES[pg])return;var k=NMAP[pg];PAGES[pg].video=n?(PH?'/media/m/night/'+k+'.mp4':'/media/night/'+k+(HI&&N4[k]?'-4k':'')+'.mp4'):DAY[pg][0];PAGES[pg].poster=n?'/media/posters/night/'+k+'.jpg':DAY[pg][1]});document.documentElement.classList.toggle('night',n);return n}
  var night=applyTime();
  setInterval(function(){if(isNight()===night)return;night=applyTime();var old=cache;cache={};order=[];bgPage='';setBg();Object.keys(old).forEach(function(k){var v=old[k];if(v.parentNode)return;v.pause();v.removeAttribute('src');v.load()})},60000);
  function pageOf(h){return String(h||'').replace(/^.*#/,'').split(/[?&/]/)[0]}
@@ -2751,10 +2754,10 @@ body.hpage .hrv.on{opacity:1;transform:none}
   var v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.loop=true;v.playsInline=true;
   v.setAttribute('playsinline','');v.setAttribute('muted','');v.poster=c.poster;v.preload=RM?'metadata':'auto';v.src=c.video;
   cache[pg]=v;order.push(pg);
-  while(order.length>5){var old=order.shift();if(old!==bgPage&&cache[old]){cache[old].removeAttribute('src');cache[old].load();delete cache[old]}}
+  while(order.length>(PH?2:5)){var old=order.shift();if(old!==bgPage&&cache[old]){cache[old].removeAttribute('src');cache[old].load();delete cache[old]}}
   return v;
  }
- function warm(pg){var c=PAGES[pg];if(!c)return;if(c.poster)(new Image()).src=c.poster;if(c.video)vidFor(pg)}
+ function warm(pg){var c=PAGES[pg];if(!c)return;if(c.poster)(new Image()).src=c.poster;if(c.video&&!PH)vidFor(pg)}
  // show the right background immediately for the page in the address bar
  function setBg(){
   var pg=pageOf(location.hash),c=PAGES[pg];
@@ -2935,4 +2938,5 @@ html.app .swl,html.app .mod{z-index:9800!important}
 <script src="/js/features.js" defer></script>
 <script src="/js/blog.js" defer></script>
 <script src="/js/navbtns.js" defer></script>
+<script src="/js/phone.js" defer></script>
 </body></html>
