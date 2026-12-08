@@ -11,7 +11,7 @@
     "html.phone .hbg{bottom:auto;height:100lvh}" +
     "html.phone .hbg>video,html.phone #cor video{transform:translateZ(0)}" +
     // without the live blur, the glass boxes get a deeper tint so small text stays easy to read
-    "html.phone .card,html.phone .tile,html.phone .swc-t,html.phone .mt,html.phone .seg,html.phone .sxt{--ga:.74;background-color:rgba(16,16,22,.74)}" +
+    "html.phone .card,html.phone .tile,html.phone .mt,html.phone .seg,html.phone .sxt{--ga:.74;background-color:rgba(16,16,22,.74)}" +
     "html.phone nav.top{--ga:.95;background-color:rgba(22,22,28,.95)}html.phone #tabs{--ga:.97;background-color:rgba(20,20,26,.97)}";
   document.head.appendChild(css);
 
