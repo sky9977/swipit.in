@@ -3,10 +3,12 @@
 // Environment variables (set in Netlify → Project configuration → Environment variables):
 //   SUPABASE_URL, SUPABASE_ANON_KEY      accounts, cards, transactions (required for login)
 //   ANTHROPIC_API_KEY                     AI chat (optional)
-//   DUFFEL_ACCESS_TOKEN                   live flight search (optional)
+//   DUFFEL_ACCESS_TOKEN                   live flight search + ticketing (optional)
+//   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET  real flight booking payments (optional; rzp_test_… keys = test mode)
 //   VAPID_PUBLIC_KEY                      push notifications (optional; private key is used by push-reminders)
 //   AI_DAILY_LIMIT                        AI messages per user per day (default 30)
 import { createClient } from "@supabase/supabase-js";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { CATALOG, CATEGORIES, OFFERS, catalogById } from "../lib/catalog.mjs";
 import { rankCards } from "../lib/engine.mjs";
@@ -429,10 +431,194 @@ async function flightSearch(req) {
       stops: Math.max(0, (s.segments?.length || 1) - 1),
       price: rate ? Math.round(Number(o.total_amount) * rate) : null,
       currency: "INR",
+      offerId: o.id,
       source: j.data?.live_mode === false ? "mock" : rate === 1 ? "duffel" : "duffel-converted", // "mock" makes the page label test-mode fares as samples
     };
   }).filter((o) => o.price);
   return json(200, { offers });
+}
+
+// ---------- real flight booking: Razorpay payment, then the airline ticket through Duffel ----------
+// Flow: start (check the live price, save a pending booking, open a Razorpay order) -> the customer pays
+// in Razorpay Checkout -> confirm (check Razorpay's signature, capture the payment, book the ticket with
+// Duffel, paid from the Duffel balance). If the airline booking fails, the payment is refunded automatically.
+// Needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and DUFFEL_ACCESS_TOKEN. Test keys = test bookings, no real money.
+const bookingOn = () => !!(env("RAZORPAY_KEY_ID") && env("RAZORPAY_KEY_SECRET") && env("DUFFEL_ACCESS_TOKEN") && accountsOn());
+
+async function rzp(path, method = "GET", body) {
+  const auth = Buffer.from(`${env("RAZORPAY_KEY_ID")}:${env("RAZORPAY_KEY_SECRET")}`).toString("base64");
+  const r = await fetch(`https://api.razorpay.com/v1/${path}`, {
+    method, headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error("razorpay", method, path.split("/")[0], r.status, j.error?.code || "", j.error?.description || ""); const e = new HttpError(502, "The payment service had a problem. Please try again."); e.rzp = j.error; throw e; }
+  return j;
+}
+
+async function duffel(path, method = "GET", body) {
+  const r = await fetch(`https://api.duffel.com/air/${path}`, {
+    method, headers: { Authorization: `Bearer ${env("DUFFEL_ACCESS_TOKEN")}`, "Duffel-Version": "v2", "Content-Type": "application/json", Accept: "application/json" },
+    body: body ? JSON.stringify({ data: body }) : undefined, signal: AbortSignal.timeout(25000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const er = (j.errors || [])[0] || {};
+    console.error("duffel", method, path.split("/")[0], r.status, er.code || "", er.message || "");
+    const e = new HttpError(r.status === 404 || er.code === "offer_no_longer_available" ? 410 : 502,
+      r.status === 404 || /expired|no_longer|not_available/i.test(er.code || "") ? "This fare is no longer available. Please search again." : "The airline could not confirm this booking.");
+    e.duffel = er; throw e;
+  }
+  return j.data;
+}
+
+const TITLES = ["mr", "ms", "mrs", "miss", "dr"];
+const NAME_RE = /^[A-Za-z][A-Za-z' -]{0,39}$/;
+function readPassengers(list, today) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 9) throw new HttpError(400, "Add the travellers' details.");
+  return list.map((p, i) => {
+    const n = `Traveller ${i + 1}`;
+    const title = str(p?.title, 5).toLowerCase(), gender = str(p?.gender, 1).toLowerCase();
+    const given = str(p?.givenName, 40), family = str(p?.familyName, 40), born = str(p?.bornOn, 10);
+    if (!TITLES.includes(title)) throw new HttpError(400, `${n}: choose a title.`);
+    if (!["m", "f"].includes(gender)) throw new HttpError(400, `${n}: choose a gender.`);
+    if (!NAME_RE.test(given) || !NAME_RE.test(family)) throw new HttpError(400, `${n}: enter the first and last name exactly as on the ID, in English letters.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(born) || born >= today || born < "1900-01-01") throw new HttpError(400, `${n}: enter a valid date of birth.`);
+    return { title, gender, given_name: given, family_name: family, born_on: born };
+  });
+}
+function readContact(c) {
+  const email = str(c?.email, 254).toLowerCase();
+  let phone = str(c?.phone, 20).replace(/[\s()-]/g, "");
+  if (/^[6-9]\d{9}$/.test(phone)) phone = "+91" + phone; // a 10-digit Indian mobile number
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, "Enter a valid email for the ticket.");
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new HttpError(400, "Enter a valid mobile number, with the country code (for example +91…).");
+  return { email, phone };
+}
+const routeOf = (offer) => (offer.slices || []).map((sl) => `${sl.origin?.iata_code} → ${sl.destination?.iata_code}`).join(", ");
+const itineraryOf = (order) => ({
+  airline: order.owner?.name || "",
+  slices: (order.slices || []).map((sl) => ({
+    from: sl.origin?.iata_code, to: sl.destination?.iata_code,
+    segments: (sl.segments || []).map((g) => ({ flight: `${g.marketing_carrier?.iata_code || ""}${g.marketing_carrier_flight_number || ""}`, from: g.origin?.iata_code, to: g.destination?.iata_code, departs: g.departing_at, arrives: g.arriving_at })),
+  })),
+  passengers: (order.passengers || []).map((p) => `${p.given_name} ${p.family_name}`),
+  documents: (order.documents || []).map((d) => ({ type: d.type, number: d.unique_identifier })),
+});
+const bookingView = (b) => ({
+  id: b.id, status: b.status, route: b.route, amountInr: Number(b.amount_inr), pnr: b.pnr || null,
+  itinerary: b.itinerary || null, error: b.status === "failed" || b.status === "refunded" ? b.error : null, createdAt: b.created_at,
+});
+
+async function bookingStart(req) {
+  if (!bookingOn()) throw new HttpError(503, "Online booking is not switched on yet.");
+  const { db, user, setCookies } = await requireUser(req);
+  const b = await readJson(req);
+  const offerId = str(b.offerId, 80);
+  if (!/^off_[A-Za-z0-9]{6,70}$/.test(offerId)) throw new HttpError(400, "Pick a flight first.");
+  const today = new Date().toISOString().slice(0, 10);
+  const pax = readPassengers(b.passengers, today), contact = readContact(b.contact);
+
+  const offer = await duffel(`offers/${offerId}?return_available_services=false`);
+  if (offer.expires_at && new Date(offer.expires_at) < new Date(Date.now() + 60_000)) throw new HttpError(410, "This fare has just expired. Please search again.");
+  if ((offer.passengers || []).length !== pax.length) throw new HttpError(400, `This fare is for ${(offer.passengers || []).length} traveller(s).`);
+  const rate = TO_INR[offer.total_currency];
+  if (!rate) throw new HttpError(400, "This fare's currency can't be paid in rupees yet. Please pick another flight.");
+  const amountInr = Math.ceil(Number(offer.total_amount) * rate);
+  if (!(amountInr > 0) || amountInr > 5_000_000) throw new HttpError(400, "This fare can't be booked online.");
+
+  const { data: row, error } = await db.from("flight_bookings").insert({
+    offer_id: offerId, route: routeOf(offer), amount_inr: amountInr,
+    offer_amount: Number(offer.total_amount), offer_currency: offer.total_currency, passengers: pax, contact,
+  }).select("id").single();
+  fail(error, "start the booking");
+
+  const order = await rzp("orders", "POST", {
+    amount: amountInr * 100, currency: "INR", receipt: row.id,
+    notes: { booking_id: row.id, offer_id: offerId, user_id: user.id }, // read back on confirm; can't be changed by the browser
+  });
+  const { error: e2 } = await db.from("flight_bookings").update({ razorpay_order_id: order.id, updated_at: new Date().toISOString() }).eq("id", row.id);
+  fail(e2, "start the booking");
+  return json(200, {
+    bookingId: row.id, keyId: env("RAZORPAY_KEY_ID"), orderId: order.id, amount: order.amount, currency: order.currency,
+    amountInr, route: routeOf(offer), airline: offer.owner?.name || "", testMode: offer.live_mode === false || env("RAZORPAY_KEY_ID").startsWith("rzp_test_"),
+  }, setCookies);
+}
+
+function signatureOk(orderId, paymentId, sig) {
+  const want = createHmac("sha256", env("RAZORPAY_KEY_SECRET")).update(`${orderId}|${paymentId}`).digest("hex");
+  const a = Buffer.from(want), b = Buffer.from(String(sig || ""));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Takes a paid Razorpay payment through to a ticket (or a refund). Safe to call more than once.
+async function finishBooking(db, row, paymentId) {
+  if (row.status !== "pending") return row;
+  const order = await rzp(`orders/${row.razorpay_order_id}`);
+  const pay = await rzp(`payments/${paymentId}`);
+  if (order.notes?.booking_id !== row.id || pay.order_id !== order.id || pay.amount !== order.amount || pay.currency !== "INR"
+      || !["authorized", "captured"].includes(pay.status)) throw new HttpError(400, "This payment doesn't match the booking.");
+  // claim the booking, so two requests can never book it twice
+  const { data: claimed } = await db.from("flight_bookings")
+    .update({ status: "paid", razorpay_payment_id: pay.id, updated_at: new Date().toISOString() })
+    .eq("id", row.id).eq("status", "pending").select("*");
+  if (!claimed?.length) { const { data: now } = await db.from("flight_bookings").select("*").eq("id", row.id).single(); return now || row; }
+  if (pay.status === "authorized") await rzp(`payments/${pay.id}/capture`, "POST", { amount: pay.amount, currency: "INR" });
+
+  const offerId = order.notes.offer_id; // from Razorpay, not from the browser
+  const refund = async (why) => {
+    let note = why;
+    try { await rzp(`payments/${pay.id}/refund`, "POST", { speed: "normal", notes: { booking_id: row.id, reason: why.slice(0, 200) } }); note += " Your payment has been refunded in full (it usually reaches your account in 5–7 working days)."; }
+    catch { note += " We could not refund automatically. Please contact support — your money is safe and will be refunded."; }
+    const { data } = await db.from("flight_bookings").update({ status: note.includes("refunded in full") ? "refunded" : "failed", error: note.slice(0, 500), updated_at: new Date().toISOString() }).eq("id", row.id).select("*").single();
+    return data;
+  };
+  try {
+    const offer = await duffel(`offers/${offerId}?return_available_services=false`);
+    if (Number(offer.total_amount) !== Number(row.offer_amount) || offer.total_currency !== row.offer_currency)
+      return await refund("The airline changed the fare while you were paying.");
+    const contact = row.contact || {};
+    const passengers = (offer.passengers || []).map((op, i) => ({ id: op.id, ...row.passengers[i], email: contact.email, phone_number: contact.phone }));
+    const o = await duffel("orders", "POST", {
+      type: "instant", selected_offers: [offerId], passengers,
+      payments: [{ type: "balance", currency: offer.total_currency, amount: offer.total_amount }],
+      metadata: { swipit_booking: row.id },
+    });
+    const { data } = await db.from("flight_bookings").update({
+      status: "ticketed", duffel_order_id: o.id, pnr: o.booking_reference, itinerary: itineraryOf(o), error: null, updated_at: new Date().toISOString(),
+    }).eq("id", row.id).select("*").single();
+    return data;
+  } catch (e) {
+    console.error("booking failed", row.id, e.message);
+    return await refund(e.status === 410 ? "This fare sold out while you were paying." : "The airline could not confirm this booking.");
+  }
+}
+
+async function bookingConfirm(req) {
+  if (!bookingOn()) throw new HttpError(503, "Online booking is not switched on yet.");
+  const { db, setCookies } = await requireUser(req);
+  const b = await readJson(req);
+  const id = str(b.bookingId, 40), orderId = str(b.razorpay_order_id, 40), paymentId = str(b.razorpay_payment_id, 40);
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^order_\w+$/.test(orderId) || !/^pay_\w+$/.test(paymentId)) throw new HttpError(400, "Missing payment details.");
+  if (!signatureOk(orderId, paymentId, b.razorpay_signature)) throw new HttpError(400, "The payment could not be verified.");
+  const { data: row, error } = await db.from("flight_bookings").select("*").eq("id", id).single();
+  if (error || !row || row.razorpay_order_id !== orderId) throw new HttpError(404, "Booking not found.");
+  return json(200, { booking: bookingView(await finishBooking(db, row, paymentId)) }, setCookies);
+}
+
+async function bookingList(req) {
+  const { db, setCookies } = await requireUser(req);
+  const { data, error } = await db.from("flight_bookings").select("*").order("created_at", { ascending: false }).limit(50);
+  fail(error, "load your bookings");
+  // If someone paid but closed the page before the ticket was booked, finish it now.
+  if (bookingOn()) for (const row of data.filter((r) => r.status === "pending" && r.razorpay_order_id && Date.now() - new Date(r.created_at) < 6 * 3600e3).slice(0, 3)) {
+    try {
+      const pays = await rzp(`orders/${row.razorpay_order_id}/payments`);
+      const p = (pays.items || []).find((x) => ["authorized", "captured"].includes(x.status));
+      if (p) Object.assign(row, await finishBooking(db, row, p.id));
+    } catch (e) { console.error("resume booking", row.id, e.message); }
+  }
+  return json(200, { bookings: data.filter((r) => r.status !== "pending" || r.razorpay_payment_id).map(bookingView) }, setCookies);
 }
 
 // ---------- hotel search (OpenStreetMap) ----------
@@ -596,7 +782,7 @@ async function adminDeleteOffer(req, id) {
 const routes = [
   ["GET", /^\/health$/, () => json(200, { ok: true })],
   ["GET", /^\/config$/, () => json(200, {
-    accounts: accountsOn(), ai: !!env("ANTHROPIC_API_KEY"), flights: !!env("DUFFEL_ACCESS_TOKEN"),
+    accounts: accountsOn(), ai: !!env("ANTHROPIC_API_KEY"), flights: !!env("DUFFEL_ACCESS_TOKEN"), booking: bookingOn(),
     vapidPublicKey: env("VAPID_PUBLIC_KEY") || null, categories: CATEGORIES,
   })],
   ["GET", /^\/catalog$/, () => json(200, { cards: CATALOG })],
@@ -626,6 +812,9 @@ const routes = [
   ["POST", /^\/auth\/reset$/, authReset],
   ["GET", /^\/auth\/google$/, authGoogle],
   ["GET", /^\/auth\/callback$/, authCallback],
+  ["POST", /^\/bookings\/start$/, bookingStart],
+  ["POST", /^\/bookings\/confirm$/, bookingConfirm],
+  ["GET", /^\/bookings$/, bookingList],
   ["GET", /^\/admin\/stats$/, adminStats],
   ["GET", /^\/admin\/offers$/, adminListOffers],
   ["POST", /^\/admin\/offers$/, adminCreateOffer],

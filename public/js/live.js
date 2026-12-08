@@ -26,6 +26,11 @@
   css.textContent = `
   #swl-auth{position:fixed;top:14px;right:18px;z-index:9000;display:flex;gap:8px;align-items:center}
   #swl-auth[hidden]{display:none}
+  body:not(.lnd) #swl-auth{display:none!important}
+  body.lnd #swl-auth{position:absolute}
+  #swl-auth .me{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 5px}
+  #swl-auth .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;background:#fff;color:#111;font:700 13px/1 system-ui;text-transform:uppercase}
+  #swl-auth .nm{overflow:hidden;text-overflow:ellipsis}
   #swl-auth button{border-radius:999px;padding:9px 18px;font:600 13px/1 system-ui;cursor:pointer;white-space:nowrap;
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.22);transition:transform .15s,opacity .15s}
   #swl-auth button:hover{transform:translateY(-1px)}
@@ -52,7 +57,8 @@
   document.body.appendChild(bar);
   const setPill = () => {
     if (L.me) {
-      bar.innerHTML = `<button type="button" class="me" id="swl-pill" title="My account">👤 ${h(L.me.profile.fullName || L.me.user.email.split("@")[0])}</button>`;
+      const nm = L.me.profile.fullName || L.me.user.email.split("@")[0];
+      bar.innerHTML = `<button type="button" class="me" id="swl-pill" title="My profile" aria-label="My profile: ${h(nm)}"><span class="av" aria-hidden="true">${h(nm.trim().charAt(0) || "?")}</span><span class="nm">${h(nm)}</span></button>`;
       bar.querySelector(".me").onclick = () => openAccount();
     } else {
       bar.innerHTML = `<button type="button" class="in" id="swl-pill">Log in</button><button type="button" class="up" id="swl-signup">Sign up</button>`;
@@ -188,7 +194,7 @@
     const cards = me.cards.map((c) => `<div class="li2"><div><b>${h(c.card ? c.card.issuer + " " + c.card.name : c.catalogId)}</b>
       <div class="mut" style="font-size:12px">${[c.nickname, c.last4 ? "•••• " + c.last4 : "", c.dueDay ? "bill due on day " + c.dueDay : ""].filter(Boolean).map(h).join(" · ") || "&nbsp;"}</div></div>
       <button class="link" data-del="${h(c.id)}">Remove</button></div>`).join("") || `<p class="mut">No cards yet. Add the cards you own so Swipit can pick the best one for each payment.</p>`;
-    const m = modal(`<h3>My account</h3><p class="mut" style="font-size:13px">${h(me.user.email)}</p>
+    const m = modal(`<h3>My profile</h3><p class="mut" style="font-size:13px">${h(me.user.email)}</p>
       <form id="swl-pf"><div class="row2"><div><label for="swl-nm">Name</label><input id="swl-nm" maxlength="80" value="${h(me.profile.fullName)}"></div>
       <div><label for="swl-ct">City</label><input id="swl-ct" maxlength="60" value="${h(me.profile.city)}"></div></div>
       <button class="btn g" style="margin-top:10px" type="submit">Save profile</button></form>
@@ -324,6 +330,9 @@
     }
     setPill();
   }
+
+  // other scripts (flight booking) can open the login window
+  window.swipitLogin = (mode) => openLogin(mode);
 
   // "+ Link new card" opens the real form when logged in.
   window.addCard = function () { if (L.me) openAccount(true); else if (L.config && L.config.accounts) openLogin(); else if (L.demoAddCard) L.demoAddCard(); };

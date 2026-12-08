@@ -3,7 +3,7 @@
 if(/SwipitApp/.test(navigator.userAgent)||q||sessionStorage.getItem('swipit-app')){var d=document.documentElement;d.classList.add('app');
 var h=location.hash;if(!h||h==='#'||h==='#landing')history.replaceState(null,'',location.pathname+location.search+'#home');
 addEventListener('hashchange',function(){if(location.hash==='#landing'||location.hash==='')location.replace('#home')})}}catch(e){}})();</script><meta charset="utf-8"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png"><link rel="icon" type="image/png" sizes="96x96" href="/icons/icon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000"><link rel="canonical" href="https://swipit.in/"><meta property="og:type" content="website"><meta property="og:site_name" content="Swipit"><meta property="og:title" content="Swipit — Every swipe, smarter."><meta property="og:url" content="https://swipit.in/"><meta property="og:image" content="https://swipit.in/icons/swipit-logo.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="1200"><meta name="twitter:card" content="summary"><meta name="twitter:image" content="https://swipit.in/icons/swipit-logo.png"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://swipit.in/#org","name":"Swipit","url":"https://swipit.in/","logo":{"@type":"ImageObject","url":"https://swipit.in/icons/swipit-logo.png","width":1200,"height":1200}},{"@type":"WebSite","name":"Swipit","url":"https://swipit.in/","publisher":{"@id":"https://swipit.in/#org"}}]}</script><title>Swipit — Every swipe, smarter.</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="Swipit links your cards and picks the best card, coupon and cashback for every flight, hotel and purchase."><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://nominatim.openstreetmap.org https://overpass-api.de https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; frame-src https://www.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="Swipit links your cards and picks the best card, coupon and cashback for every flight, hotel and purchase."><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://nominatim.openstreetmap.org https://overpass-api.de https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://tessdata.projectnaptha.com; frame-src https://www.google.com https://api.razorpay.com https://checkout.razorpay.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000">
 <style>
 :root{--bg:#fff;--bg2:#f5f5f7;--ink:#0b0b0f;--mut:#6e6e73;--ln:rgba(0,0,0,.08);--gl:rgba(255,255,255,.7);--sh:0 30px 60px -20px rgba(0,0,0,.25);--mint:#1fa971;--amb:#d98a00;--red:#d63a3a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--bg2:#0d0d10;--ink:#f5f5f7;--mut:#98989d;--ln:rgba(255,255,255,.12);--gl:rgba(30,30,34,.65);--sh:0 30px 60px -20px #000}}
@@ -514,9 +514,9 @@ async function flRes(){
  if(!offers.length){$('#fr').innerHTML=box('No flights found for this search. Try another date.');return}
  const hrs=z=>{if(/(Z|[+-]\d\d:?\d\d)$/.test(z)){const d=new Date(z);return(((d.getUTCHours()*60+d.getUTCMinutes()+330)/60)%24+24)%24}const m=/T(\d\d):(\d\d)/.exec(z);return m?+m[1]+ +m[2]/60:0},
   t=h=>{const x=Math.round(((h%24)+24)%24*60)%1440;return String(x/60|0).padStart(2,'0')+':'+String(x%60).padStart(2,'0')},
-  L=offers.map(o=>({a:[o.airline||'Airline',String(o.flightNo||'').slice(0,2)],no:String(o.flightNo||'').replace(/^([A-Z0-9]{2})(\d+)$/,'$1 $2')||'—',dur:(o.durationMin||0)/60,dep:hrs(o.departs),price:Math.round(o.price/pax*(rtw?1.9:1)/10)*10,stops:o.stops||0}));
+  L=offers.map(o=>({a:[o.airline||'Airline',String(o.flightNo||'').slice(0,2)],no:String(o.flightNo||'').replace(/^([A-Z0-9]{2})(\d+)$/,'$1 $2')||'—',dur:(o.durationMin||0)/60,dep:hrs(o.departs),price:Math.round(o.price/pax*(rtw?1.9:1)/10)*10,stops:o.stops||0,offerId:o.offerId||null,total:o.price}));
  L.sort($('#sf .on').dataset.v=='d'?(x,y)=>x.dur-y.dur:(x,y)=>x.price-y.price);
- window.FL={L,A,B,pax};
+ window.FL={L,A,B,pax,rtw,date,cls};
  const dom=A.co=='India'&&B.co=='India',mock=offers[0].source=='mock';
  $('#fr').innerHTML=`<div class="mut" style="margin:14px 0">${hEsc(A.n)}, ${hEsc(A.co)} → ${hEsc(B.n)}, ${hEsc(B.co)} · ${Math.round(hav(A,B))} km · ${dom?'Domestic':'International'}</div>`
   +(mock?'<div class="mut" style="font-size:12px;margin-bottom:6px">Sample fares for testing. These are not live airline prices.</div>':'')
@@ -609,7 +609,7 @@ const SM=(function(){try{history.scrollRestoration='manual'}catch(e){}
     if((Math.abs(scrollY-t)<4)||tries>50)stop()},40)}
  }})();
 function route(){const p=(location.hash||'#landing').slice(1),a=$('#app');SM.leave();a.style.animation='none';a.offsetHeight;a.style.animation='';a.innerHTML='<div class="w"><div class="sk"></div><div class="sk"></div></div>';if(!SM.back)scrollTo(0,0);
-clearTimeout(route._t);route._t=setTimeout(()=>{const pg=P[p]||(p=='terms'||p=='privacy'||p=='security'?P.legal:P[404]);a.innerHTML=(navigator.onLine?pg():P.offline())+`<footer class="w"><div class="row">${WMF}</div><p style="margin-top:8px">Prototype with demo data. No real payments.</p><p style="margin-top:8px"><a onclick="go('blog')">Blog</a><a onclick="go('terms')">Terms</a><a onclick="go('privacy')">Privacy</a><a onclick="go('security')">Security</a><a onclick="go('help')">Help</a></p></footer>`;fx();SM.arrive()},SM.back?60:380);
+clearTimeout(route._t);route._t=setTimeout(()=>{const pg=P[p]||(p=='terms'||p=='privacy'||p=='security'?P.legal:P[404]);a.innerHTML=(navigator.onLine?pg():P.offline())+`${window.swFooter?swFooter():`<footer class="w"><div class="row">${WMF}</div><p style="margin-top:8px">Prototype with demo data. No real payments.</p><p style="margin-top:8px"><a onclick="go('blog')">Blog</a><a onclick="go('terms')">Terms</a><a onclick="go('privacy')">Privacy</a><a onclick="go('security')">Security</a><a onclick="go('help')">Help</a></p></footer>`}`;fx();SM.arrive()},SM.back?60:380);
 $$('#nav a,#tabs a').forEach(x=>x.classList.toggle('on',x.dataset.p==p))}
 $('#nav').innerHTML=`<div class="logo" onclick="go('landing')">${WM}</div>${NAV.slice(1,9).map(n=>`<a class="l" data-p="${n[0]}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')}<a data-p="notes" onclick="go('notes')" aria-label="Alerts">${ic('bell')}</a><a data-p="profile" onclick="go('profile')" aria-label="Profile">${ic('user')}</a><a onclick="palette()" aria-label="Search" class="l">⌘K</a>`;
 $('#tabs').innerHTML=[['home','Home','home'],['cards','Cards','card'],['flights','Flights','plane'],['shop','Shop','bag'],['profile','Me','user']].map(n=>`<a data-p="${n[0]}" onclick="go('${n[0]}')">${ic(n[2])}${n[1]}</a>`).join('');
@@ -2081,17 +2081,26 @@ function landingExtras(){}
 function tick(){$$('[data-exp]').forEach(e=>{if(e.id=='gdSess')e.dataset.exp=Sess.exp;e.textContent=left(+e.dataset.exp)})}
 function applyHooks(){
  const _f=fx;fx=function(){_f();const h=(location.hash||'#landing').slice(1)||'landing';
-  if(h!='assistant'){Cam.leave();Voice.stopAll()}
-  if(h=='loyalty')LyUI.init();if(h=='advisor'){AdUI.init();tilt($('#app'))}if(h=='assistant')AIUI.init();if(h=='guard')GuardUI.init();if(h=='cards')Cards.decorate();if(h=='home')homeStrip();
+  if(h!='assistant'&&h!='advisor'){Cam.leave();Voice.stopAll()}
+  if(h=='loyalty')LyUI.init();if(h=='advisor'||h=='assistant'){AdUI.init();AIUI.init();tilt($('#app'))}if(h=='guard')GuardUI.init();if(h=='cards')Cards.decorate();if(h=='home')homeStrip();
   badge()}}
 function init(){
  /* keep demo due dates in the future */
  CARDS.forEach(c=>{c.due=dShort(dueTs(c))});try{S.notes.forEach(n=>{if(/Amex bill/.test(n[1]))n[1]=`Amex bill ₹42,300 due ${CARDS[0].due}`})}catch(e){}
  /* routes */
- P.loyalty=LyUI.page;P.advisor=AdUI.page;P.assistant=AIUI.page;P.guard=GuardUI.page;
- NAV.push(['loyalty','Loyalty','star'],['advisor','Card advisor','star'],['assistant','Swiype','star'],['guard','Token guard','shield']);
+ P.loyalty=LyUI.page;P.guard=GuardUI.page;
+ /* Swiype + Card advisor live on one page, with two tabs. #advisor opens it on the advisor tab. */
+ const swMerged=t=>{const ai=AIUI.page(),cut=ai.indexOf('<div class="w"><div class="aiw">'),ad=AdUI.page(),ac=ad.indexOf('<div class="w"><div class="adv">');
+  const tabs=`<div class="w"><div class="seg swtab" id="swTab" role="tablist" aria-label="Swiype"><button role="tab" data-t="assistant" class="${t=='assistant'?'on':''}" aria-selected="${t=='assistant'}">Ask Swiype</button><button role="tab" data-t="advisor" class="${t=='advisor'?'on':''}" aria-selected="${t=='advisor'}">Card advisor</button></div></div>`;
+  return hero('Swiype','Ask by typing, talking or pointing your camera, or let the card advisor rank the best cards for how you spend.')+tabs+`<div id="swP_assistant"${t=='assistant'?'':' hidden'}>${ai.slice(cut)}</div><div id="swP_advisor"${t=='advisor'?'':' hidden'}>${ad.slice(ac)}</div>`};
+ P.assistant=()=>swMerged('assistant');P.advisor=()=>swMerged('advisor');
+ document.addEventListener('click',e=>{const b=e.target.closest('#swTab button');if(!b)return;const t=b.dataset.t;
+  $$('#swTab button').forEach(x=>{const on=x==b;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)});
+  ['assistant','advisor'].forEach(k=>{const el=$('#swP_'+k);if(el)el.hidden=k!=t});
+  history.replaceState(null,'','#'+t);if(t=='advisor'){Cam.leave();Voice.stopAll();tilt($('#app'))}});
+ NAV.push(['loyalty','Loyalty','star'],['assistant','Swiype','star'],['guard','Token guard','shield']);
  Object.assign(IC,{medal:SI.medal,spark:SI.spark,mic:SI.mic,lock:SI.lock});
- HUB.push(['loyalty','medal','Loyalty and points','Score, redeem, expiry'],['advisor','spark','Card advisor','Best card for your spend'],['assistant','mic','Swiype','Voice, camera and chat'],['guard','lock','Token guard','Expiry alerts and app lock']);
+ HUB.push(['loyalty','medal','Loyalty and points','Score, redeem, expiry'],['assistant','mic','Swiype','Chat, voice, camera and card advisor'],['guard','lock','Token guard','Expiry alerts and app lock']);
  Object.assign(MS,{medal:'<g class="a1"><circle class="gf" cx="80" cy="38" r="20"/><path class="gs" d="M70 56l-6 16 16-8 16 8-6-16"/></g><path d="M80 29l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z" fill="#1a1204" opacity=".5"/>',
   spark:'<path class="gf" d="M80 12l7 19 19 7-19 7-7 19-7-19-19-7 19-7z" style="animation:bl 2.4s infinite"/><circle class="gf" cx="118" cy="24" r="4" style="animation:bl 2s infinite"/><circle class="gf" cx="44" cy="58" r="3" style="animation:bl 3s infinite"/>',
   mic:'<circle cx="80" cy="36" r="24" fill="none" stroke="var(--ink)" stroke-width="2" style="animation:ring 2.2s infinite"/><rect class="gf" x="72" y="16" width="16" height="30" rx="8"/><path class="gs" d="M62 38a18 18 0 0036 0M80 58v12"/>'+[0,1,2].map(i=>`<rect class="gf" x="${28+i*8}" y="30" width="4" height="18" rx="2" style="transform-origin:center;animation:a2 1.4s ${i*.2}s ease-in-out infinite"/><rect class="gf" x="${120+i*8}" y="30" width="4" height="18" rx="2" style="transform-origin:center;animation:a2 1.4s ${i*.2+.1}s ease-in-out infinite"/>`).join(''),
@@ -2110,7 +2119,7 @@ function init(){
  const si2=FD.findIndex(f=>f[0]=='Security');if(si2>-1)FD[si2]=['Security','Security-first by design.',['Tokenised cards, never raw numbers','PIN on sensitive steps, 5-try lockout','Auto-lock, privacy mode and biometric unlock','Strict content-security policy','On-device camera and voice processing'],'Security-first'];
  /* top icons */
  const nav=$('#nav'),bell=nav&&nav.querySelector('a[aria-label=Alerts]');
- if(bell&&!$('.ngrp')){const I2=[['loyalty','Loyalty and points','medal',''],['advisor','Card advisor','spark',''],['assistant','Swiype','mic','ai'],['guard','Token guard','shieldck','']];
+ if(bell&&!$('.ngrp')){const I2=[['loyalty','Loyalty and points','medal',''],['assistant','Swiype and card advisor','mic','ai'],['guard','Token guard','shieldck','']];
   bell.insertAdjacentHTML('beforebegin',`<span class="ngrp" role="group" aria-label="Smart tools">${I2.map(([p,t,i,c])=>`<a class="ni ${c}" href="#${p}" data-p="${p}" data-tip="${t}" aria-label="${t}">${si(i,20)}${p=='guard'?'<span class="bdg" id="gdBdg" aria-hidden="true"></span>':''}</a>`).join('')}</span>`)}
  if(bell&&!$('#ntBdg')){bell.setAttribute('onclick',"go('alerts')");bell.dataset.p='alerts';bell.setAttribute('aria-label','Alerts');bell.style.position='relative';bell.insertAdjacentHTML('beforeend','<span class="bdg" id="ntBdg" aria-hidden="true"></span>');badge()}
  const tabs=$('#tabs');if(tabs)tabs.innerHTML=[['home','Home',ic('home')],['apps','Apps',ic('card')],['flights','Travel',ic('plane')],['assistant','Swiype',`<span class="o">${si('mic',22)}</span>`,'aiT'],['upi','Pay',ic2('scan',20)],['profile','Me',ic('user')]].map(([p,l,i,c])=>`<a class="${c||''}" data-p="${p}" href="#${p}">${i}${l}</a>`).join('');
@@ -2937,6 +2946,9 @@ html.app .swl,html.app .mod{z-index:9800!important}
 <script src="/js/paysheet.js" defer></script>
 <script src="/js/features.js" defer></script>
 <script src="/js/blog.js" defer></script>
-<script src="/js/navbtns.js" defer></script>
 <script src="/js/phone.js" defer></script>
+<script src="/js/booking.js" defer></script>
+<script src="/js/topbar.js" defer></script>
+<script src="/js/burger.js" defer></script>
+<script src="/js/footer.js" defer></script>
 </body></html>
