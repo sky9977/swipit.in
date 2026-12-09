@@ -16,7 +16,7 @@ import { loadOffers, clearOffersCache, fromRow } from "../lib/offers.mjs";
 import { loadCards, searchCards, cardMeta } from "../lib/cardstore.mjs";
 import { HttpError, assertSameSiteWrite, cookie, json, parseCookies, readJson, str } from "../lib/http.mjs";
 
-const env = (k) => (typeof Netlify !== "undefined" ? Netlify.env.get(k) : process.env[k]) || "";
+const env = (k) => ((typeof Netlify !== "undefined" ? Netlify.env.get(k) : process.env[k]) || "").replace(/\x1b\[20[01]~/g, "").trim();
 const accountsOn = () => !!(env("SUPABASE_URL") && env("SUPABASE_ANON_KEY"));
 const AUTH_OPTS = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
@@ -443,7 +443,15 @@ async function flightSearch(req) {
 // in Razorpay Checkout -> confirm (check Razorpay's signature, capture the payment, book the ticket with
 // Duffel, paid from the Duffel balance). If the airline booking fails, the payment is refunded automatically.
 // Needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and DUFFEL_ACCESS_TOKEN. Test keys = test bookings, no real money.
-const bookingOn = () => !!(env("RAZORPAY_KEY_ID") && env("RAZORPAY_KEY_SECRET") && env("DUFFEL_ACCESS_TOKEN") && accountsOn());
+// Safety lock: payments and tickets must be in the same mode. Razorpay test keys start "rzp_test_", live ones "rzp_live_";
+// Duffel test tokens start "duffel_test_", live ones "duffel_live_". Mixing them could take real money for a sample
+// ticket (live Razorpay + test Duffel) or issue a real ticket for fake money (test Razorpay + live Duffel),
+// so booking stays switched off unless both are test or both are live.
+const keyMode = (v, test, live) => (v.startsWith(test) ? "test" : v.startsWith(live) ? "live" : "");
+const rzpMode = () => keyMode(env("RAZORPAY_KEY_ID"), "rzp_test_", "rzp_live_");
+const duffelMode = () => keyMode(env("DUFFEL_ACCESS_TOKEN"), "duffel_test_", "duffel_live_");
+const modesMatch = () => !!rzpMode() && rzpMode() === duffelMode();
+const bookingOn = () => !!(env("RAZORPAY_KEY_ID") && env("RAZORPAY_KEY_SECRET") && env("DUFFEL_ACCESS_TOKEN") && accountsOn() && modesMatch());
 
 async function rzp(path, method = "GET", body) {
   const auth = Buffer.from(`${env("RAZORPAY_KEY_ID")}:${env("RAZORPAY_KEY_SECRET")}`).toString("base64");
@@ -522,6 +530,7 @@ async function bookingStart(req) {
   const offer = await duffel(`offers/${offerId}?return_available_services=false`);
   if (offer.expires_at && new Date(offer.expires_at) < new Date(Date.now() + 60_000)) throw new HttpError(410, "This fare has just expired. Please search again.");
   if ((offer.passengers || []).length !== pax.length) throw new HttpError(400, `This fare is for ${(offer.passengers || []).length} traveller(s).`);
+  if ((offer.live_mode === false ? "test" : "live") !== rzpMode()) throw new HttpError(503, "Online booking is paused for a moment. Please try again later.");
   const rate = TO_INR[offer.total_currency];
   if (!rate) throw new HttpError(400, "This fare's currency can't be paid in rupees yet. Please pick another flight.");
   const amountInr = Math.ceil(Number(offer.total_amount) * rate);
@@ -782,9 +791,16 @@ async function adminDeleteOffer(req, id) {
 const routes = [
   ["GET", /^\/health$/, () => json(200, { ok: true })],
   ["GET", /^\/config$/, () => json(200, {
-    accounts: accountsOn(), ai: !!env("ANTHROPIC_API_KEY"), flights: !!env("DUFFEL_ACCESS_TOKEN"), booking: bookingOn(),
+    accounts: accountsOn(), ai: !!env("ANTHROPIC_API_KEY"), flights: !!env("DUFFEL_ACCESS_TOKEN"), booking: bookingOn(), ...(bookingOn() ? {} : { bookingSetup: { payments: rzpMode() || "not recognised", tickets: duffelMode() || "not recognised" } }),
     vapidPublicKey: env("VAPID_PUBLIC_KEY") || null, categories: CATEGORIES,
   })],
+  // Setup check for the booking keys: says only whether they look right and whether Razorpay accepts them, never the keys.
+  ["GET", /^\/booking-check$/, async () => {
+    const idOk = /^rzp_(test|live)_[A-Za-z0-9]{14}$/.test(env("RAZORPAY_KEY_ID"));
+    let accepted = false;
+    if (env("RAZORPAY_KEY_ID") && env("RAZORPAY_KEY_SECRET")) { try { await rzp("orders?count=1"); accepted = true; } catch {} }
+    return json(200, { payments: rzpMode() || "not recognised", tickets: duffelMode() || "not recognised", keyIdLooksRight: idOk, razorpayAcceptsKeys: accepted });
+  }],
   ["GET", /^\/catalog$/, () => json(200, { cards: CATALOG })],
   ["GET", /^\/offers$/, async (req) => {
     const m = new URL(req.url).searchParams.get("merchant");
